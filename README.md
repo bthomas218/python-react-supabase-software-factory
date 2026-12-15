@@ -2,7 +2,19 @@
 
 The dashboard shows whether the React frontend loaded, FastAPI responded, and FastAPI could run a query against Supabase PostgreSQL.
 
-## Run locally
+## Run with Docker Compose
+
+Start Supabase and pass its local database URL to Compose. The URL uses the database container's DNS name and internal port because the backend joins the Supabase CLI's Docker network.
+
+```sh
+npx supabase db start
+database_url=$(npx supabase status -o env | sed -n 's/^DB_URL="\(.*\)"$/\1/p')
+DATABASE_URL="${database_url/@127.0.0.1:54322/@supabase_db_my-software-factory:5432}" docker compose up --build
+```
+
+Run these commands in Bash from the repository root and open <http://127.0.0.1:8080>. Nginx serves the frontend and proxies its API requests to FastAPI. Run `docker compose down` to stop the app containers. The Supabase CLI manages the database lifecycle.
+
+## Run locally without Compose
 
 Use Docker, Node 20.19+ or 22.12+, pnpm 9, and uv with Python 3.12+.
 

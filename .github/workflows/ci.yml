@@ -1,0 +1,64 @@
+name: Software Factory CI
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify-stack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node & pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Setup uv & Python
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start Local Supabase & Apply Migrations
+        run: |
+          npx supabase db start
+          database_url=$(npx supabase status -o env | sed -n 's/^DB_URL="\(.*\)"$/\1/p')
+          test -n "$database_url"
+          echo "DATABASE_URL=$database_url" >> "$GITHUB_ENV"
+
+      - name: Backend Lint, Typecheck & Pytest
+        working-directory: backend
+        run: |
+          uv sync --frozen
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy app
+          uv run pytest
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify OpenAPI Client Sync
+        run: |
+          ./scripts/sync-api.sh
+          git diff --exit-code frontend/src/client/
+
+      - name: Frontend Typecheck, Lint & Build
+        working-directory: frontend
+        run: |
+          pnpm tsc --noEmit
+          pnpm lint
+          pnpm build
